@@ -3,7 +3,8 @@
 # Never switches branches, never creates merge commits, never touches uncommitted work.
 # Adds any forge remote that a repo of one of the owners below is missing, and
 # creates the repo on that forge if it isn't there yet: public for devopscoop
-# and 6j0-org, private for anyone else.
+# and 6j0-org, private for anyone else. Repos listed as archived lose their
+# forge remotes instead, keeping only rad.
 # Syncs the default branch across all remotes: fast-forwards to each, pushes to
 # each, including any empty one, such as a repo it just created.
 # Then flags repos the owners below have on GitHub, GitLab, or Codeberg but that
@@ -17,6 +18,11 @@ set -o pipefail
 # Accounts whose every unarchived repo should be cloned, on all three forges.
 # Keep in step with the first family in check_remotes.
 owners=(3uzbcqje devopscoop 6j0-org)
+
+# Clones, by path under ~/git, of repos archived on the forges. Their codeberg,
+# github, and gitlab remotes are removed, never added or created, so only rad
+# is left to check and sync.
+archived=(devopscoop-helmfile)
 
 g() { git -C "$repo" "$@"; }
 # One logfmt line: log LEVEL MSG [KEY=VALUE...], stamped with RFC 3339 UTC time.
@@ -38,16 +44,26 @@ log() {
 attention=0
 warn() { log warn "$@"; attention=$((attention + 1)); }
 
+is_archived() {
+  local a
+  for a in "${archived[@]}"; do [ "$name" = "$a" ] && return 0; done
+  return 1
+}
+
 # Every repo in a known family must have exactly its expected $remotes, each
 # fetching and pushing to the expected host. Repos in no family aren't checked.
 # Warns and returns 1 on any mismatch.
 check_remotes() {
   local want r url pat ok=0
-  case $name in
-    3uzbcqje-* | 6j0-org-* | devopscoop-*) want='codeberg github gitlab rad' ;;
-    Equal-Vote/* | EdgeApp/* | aur.archlinux.org/*) want=origin ;;
-    *) return 0 ;;
-  esac
+  if is_archived; then
+    want=rad
+  else
+    case $name in
+      3uzbcqje-* | 6j0-org-* | devopscoop-*) want='codeberg github gitlab rad' ;;
+      Equal-Vote/* | EdgeApp/* | aur.archlinux.org/*) want=origin ;;
+      *) return 0 ;;
+    esac
+  fi
   [ "$remotes" = "$want" ] \
     || { warn "unexpected remotes" repo="$name" want="$want" got="$remotes"; return 1; }
   # `remote -v` lists each remote's fetch and push URL; sort -u folds the two
@@ -90,6 +106,16 @@ add_remotes() {
     esac
     g remote add "$r" "git@$forge:$path.git" \
       && log info "added remote" repo="$name" remote="$r" url="git@$forge:$path.git"
+  done
+}
+
+# Remove an archived repo's forge remotes. git also drops their remote-tracking
+# refs and any branch's upstream setting that points at them.
+remove_remotes() {
+  local r
+  for r in codeberg github gitlab; do
+    g remote get-url "$r" >/dev/null 2>&1 || continue
+    g remote remove "$r" && log info "removed remote" repo="$name" remote="$r"
   done
 }
 
@@ -211,7 +237,7 @@ while IFS= read -r -d '' -u 3 dotgit; do
   # Its path and remote URLs, for matching against forge repos after the loop.
   cloned+=$name$'\n'$(g config --get-regexp '^remote\..*\.url$')$'\n'
 
-  add_remotes
+  if is_archived; then remove_remotes; else add_remotes; fi
   # rad adds a remote named NID or ALIAS@NID for every peer it tracks. They're
   # other nodes' namespaces, which we can't push to, so neither check nor sync them.
   remotes=$(g remote | grep -Ev '^([^@]*@)?z6Mk' | LC_ALL=C sort | paste -sd' ' -)
