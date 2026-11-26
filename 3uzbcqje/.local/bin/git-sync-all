@@ -22,7 +22,7 @@ owners=(3uzbcqje devopscoop 6j0-org)
 # Clones, by path under ~/git, of repos archived on the forges. Their codeberg,
 # github, and gitlab remotes are removed, never added or created, so only rad
 # is left to check and sync.
-archived=(devopscoop-helmfile)
+archived=(devopscoop-helmfile-template)
 
 g() { git -C "$repo" "$@"; }
 # One logfmt line: log LEVEL MSG [KEY=VALUE...], stamped with RFC 3339 UTC time.
