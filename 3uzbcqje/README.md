@@ -28,6 +28,9 @@ submodules and linked worktrees. For each repo it:
   switching branches; a remote that has diverged is reported, not touched
 - pushes the default branch to every remote that is behind or empty (never
   forced)
+- pushes the version tags (`v1.2.3`) on the default branch to every remote that
+  lacks them, so a tag made on one forge reaches the rest. A tag that points
+  somewhere else on a remote is reported, not moved. Other tags are ignored.
 
 Then it lists every unarchived repo that `3uzbcqje`, `devopscoop` and `6j0-org`
 own on GitHub, GitLab and Codeberg, and reports each one that isn't cloned. A
@@ -36,10 +39,10 @@ repo counts as cloned if it's at `~/git/<owner>-<name>` or
 read through `gh`, so its private repos are included; GitLab and Codeberg are
 read without a token, so only their public repos are.
 
-It only manages the default branch; other branches are ignored. It never creates
+It only manages the default branch and its version tags; other branches and tags are ignored. It never creates
 merge commits or touches uncommitted work. Repos that need you (wrong remotes,
-uncommitted changes, a diverged default branch, a failed fetch or push, or a
-repo on a forge that isn't cloned) are listed in its output and raise a desktop
+uncommitted changes, a diverged default branch, a tag that differs between
+remotes, a failed fetch or push, or a repo on a forge that isn't cloned) are listed in its output and raise a desktop
 notification.
 
 Run it by hand any time with `git-sync-all`. To run it daily, enable it for your

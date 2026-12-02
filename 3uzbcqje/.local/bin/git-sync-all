@@ -7,6 +7,8 @@
 # forge remotes instead, keeping only rad.
 # Syncs the default branch across all remotes: fast-forwards to each, pushes to
 # each, including any empty one, such as a repo it just created.
+# Copies version tags (v1.2.3) on the default branch to every remote that lacks
+# them. Never moves or deletes a tag.
 # Then flags repos the owners below have on GitHub, GitLab, or Codeberg but that
 # aren't cloned under ~/git.
 # Runs on Linux and macOS. Only use flags GNU and BSD find/awk/paste share: on
@@ -116,6 +118,40 @@ remove_remotes() {
   for r in codeberg github gitlab; do
     g remote get-url "$r" >/dev/null 2>&1 || continue
     g remote remove "$r" && log info "removed remote" repo="$name" remote="$r"
+  done
+}
+
+# Push the version tags (vX.Y.Z) on the default branch to every remote that
+# lacks them. Release automation creates a tag on one forge; this carries it to
+# the rest. The fetch has already brought in every remote's tags on commits we
+# have, so the local set is the union. Other tags are left alone: they may be
+# local scratch. A tag that names a different object on a remote is warned
+# about and never overwritten. Repos with no version tags cost no network calls.
+sync_tags() {
+  local tags t r have got push
+  tags=$(g tag --list 'v[0-9]*' --merged "$local_ref" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$')
+  [ -n "$tags" ] || return 0
+  for r in $remotes; do
+    # Nothing to tag on a remote without the branch; the push above skipped it too.
+    g rev-parse --verify --quiet "refs/remotes/$r/$default" >/dev/null || continue
+    # --refs: list each tag itself, not also the commit an annotated tag points at.
+    have=$(g ls-remote --tags --refs "$r" 2>&1) \
+      || { warn "couldn't list tags" repo="$name" remote="$r" error="$have"; continue; }
+    push=
+    for t in $tags; do
+      got=$(awk -v ref="refs/tags/$t" '$2 == ref { print $1 }' <<<"$have")
+      if [ -z "$got" ]; then
+        push+=" refs/tags/$t"
+      elif [ "$got" != "$(g rev-parse "refs/tags/$t")" ]; then
+        warn "tag differs" repo="$name" remote="$r" tag="$t"
+      fi
+    done
+    [ -n "$push" ] || continue
+    # Unquoted on purpose: one refspec per word. Tag names matched the pattern above.
+    # shellcheck disable=SC2086
+    err=$(g push --quiet "$r" $push 2>&1) \
+      && { changed=1; log info "pushed tags" repo="$name" remote="$r" tags="${push# }"; } \
+      || warn "tag push failed" repo="$name" remote="$r" error="$err"
   done
 }
 
@@ -307,6 +343,7 @@ while IFS= read -r -d '' -u 3 dotgit; do
       && { changed=1; log info "pushed" repo="$name" branch="$default" remote="$r"; } \
       || warn "push failed" repo="$name" branch="$default" remote="$r" error="$err"
   done
+  sync_tags
   # Summarize only clean repos; a repo with warnings already has its own lines.
   if [ "$attention" = "$before" ]; then
     if [ "$changed" = 1 ]; then
