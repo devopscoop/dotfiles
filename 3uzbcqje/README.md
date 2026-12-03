@@ -28,9 +28,10 @@ submodules and linked worktrees. For each repo it:
   switching branches; a remote that has diverged is reported, not touched
 - pushes the default branch to every remote that is behind or empty (never
   forced)
-- pushes the version tags (`v1`, `v2`, ...) on the default branch to every remote
-  that lacks them, so a tag made on one forge reaches the rest. A tag that points
-  somewhere else on a remote is reported, not moved. Other tags are ignored.
+- pushes every tag on the default branch to every remote that lacks it, so a
+  tag made on one forge reaches the rest. A tag that points somewhere else on a
+  remote is reported, not moved. Tags on commits that aren't on the default
+  branch are ignored.
 
 Then it lists every unarchived repo that `3uzbcqje`, `devopscoop` and `6j0-org`
 own on GitHub, GitLab and Codeberg, and reports each one that isn't cloned. A

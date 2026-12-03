@@ -7,8 +7,8 @@
 # forge remotes instead, keeping only rad.
 # Syncs the default branch across all remotes: fast-forwards to each, pushes to
 # each, including any empty one, such as a repo it just created.
-# Copies version tags (v1, v2, ...) on the default branch to every remote that
-# lacks them. Never moves or deletes a tag.
+# Copies every tag on the default branch to every remote that lacks it. Never
+# moves or deletes a tag.
 # Then flags repos the owners below have on GitHub, GitLab, or Codeberg but that
 # aren't cloned under ~/git.
 # Runs on Linux and macOS. Only use flags GNU and BSD find/awk/paste share: on
@@ -121,15 +121,16 @@ remove_remotes() {
   done
 }
 
-# Push the version tags (v1, v2, ...) on the default branch to every remote that
-# lacks them. Release automation creates a tag on one forge; this carries it to
-# the rest. The fetch has already brought in every remote's tags on commits we
-# have, so the local set is the union. Other tags are left alone: they may be
-# local scratch. A tag that names a different object on a remote is warned
-# about and never overwritten. Repos with no version tags cost no network calls.
+# Push every tag on the default branch to every remote that lacks it, so a tag
+# made on one forge reaches the rest. The fetch has already brought in every
+# remote's tags on commits we have, so the local set is the union. Tags on
+# commits that aren't on the default branch are left alone: pushing one would
+# publish the unmerged work it points at. A tag that names a different object
+# on a remote is warned about and never overwritten. Repos with no tags cost no
+# network calls.
 sync_tags() {
   local tags t r have got push
-  tags=$(g tag --list 'v[0-9]*' --merged "$local_ref" | grep -E '^v[0-9]+$')
+  tags=$(g tag --merged "$local_ref")
   [ -n "$tags" ] || return 0
   for r in $remotes; do
     # Nothing to tag on a remote without the branch; the push above skipped it too.
@@ -147,7 +148,8 @@ sync_tags() {
       fi
     done
     [ -n "$push" ] || continue
-    # Unquoted on purpose: one refspec per word. Tag names matched the pattern above.
+    # Unquoted on purpose: one refspec per word. Git allows no spaces or glob
+    # characters in a tag name.
     # shellcheck disable=SC2086
     err=$(g push --quiet "$r" $push 2>&1) \
       && { changed=1; log info "pushed tags" repo="$name" remote="$r" tags="${push# }"; } \
