@@ -7,8 +7,8 @@
 # forge remotes instead, keeping only rad.
 # Syncs the default branch across all remotes: fast-forwards to each, pushes to
 # each, including any empty one, such as a repo it just created.
-# Copies version tags (v1.2.3) on the default branch to every remote that lacks
-# them. Never moves or deletes a tag.
+# Copies version tags (v1, v2, ...) on the default branch to every remote that
+# lacks them. Never moves or deletes a tag.
 # Then flags repos the owners below have on GitHub, GitLab, or Codeberg but that
 # aren't cloned under ~/git.
 # Runs on Linux and macOS. Only use flags GNU and BSD find/awk/paste share: on
@@ -121,7 +121,7 @@ remove_remotes() {
   done
 }
 
-# Push the version tags (vX.Y.Z) on the default branch to every remote that
+# Push the version tags (v1, v2, ...) on the default branch to every remote that
 # lacks them. Release automation creates a tag on one forge; this carries it to
 # the rest. The fetch has already brought in every remote's tags on commits we
 # have, so the local set is the union. Other tags are left alone: they may be
@@ -129,7 +129,7 @@ remove_remotes() {
 # about and never overwritten. Repos with no version tags cost no network calls.
 sync_tags() {
   local tags t r have got push
-  tags=$(g tag --list 'v[0-9]*' --merged "$local_ref" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$')
+  tags=$(g tag --list 'v[0-9]*' --merged "$local_ref" | grep -E '^v[0-9]+$')
   [ -n "$tags" ] || return 0
   for r in $remotes; do
     # Nothing to tag on a remote without the branch; the push above skipped it too.
