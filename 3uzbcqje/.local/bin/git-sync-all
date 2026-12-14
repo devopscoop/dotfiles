@@ -27,6 +27,9 @@ owners=(3uzbcqje devopscoop 6j0-org)
 archived=(devopscoop-helmfile-template)
 
 g() { git -C "$repo" "$@"; }
+# Holds the stderr of a command whose stdout is captured, where 2>&1 would be unsafe.
+errfile=$(mktemp) || exit 1
+trap 'rm -f "$errfile"' EXIT
 # One logfmt line: log LEVEL MSG [KEY=VALUE...], stamped with RFC 3339 UTC time.
 # Values that are empty or hold spaces, quotes, = or \ get quoted and escaped.
 # launchd runs macOS's bash 3.2, hence date(1) rather than printf's %(...)T.
@@ -136,8 +139,11 @@ sync_tags() {
     # Nothing to tag on a remote without the branch; the push above skipped it too.
     g rev-parse --verify --quiet "refs/remotes/$r/$default" >/dev/null || continue
     # --refs: list each tag itself, not also the commit an annotated tag points at.
-    have=$(g ls-remote --tags --refs "$r" 2>&1) \
-      || { warn "couldn't list tags" repo="$name" remote="$r" error="$have"; continue; }
+    # stderr goes to a file, never 2>&1: over ssh, sharing one pipe between git's
+    # stdout and stderr drops chunks of a long list (seen with 3,700 tags) and
+    # still exits 0, so tags look missing or, where two lines fuse, different.
+    have=$(g ls-remote --tags --refs "$r" 2>"$errfile") \
+      || { warn "couldn't list tags" repo="$name" remote="$r" error="$(<"$errfile")"; continue; }
     push=
     for t in $tags; do
       got=$(awk -v ref="refs/tags/$t" '$2 == ref { print $1 }' <<<"$have")
